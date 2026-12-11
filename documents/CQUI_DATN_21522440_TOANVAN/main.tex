@@ -26,7 +26,7 @@
 \usepackage{adforn}
 \usepackage{tikz}
 \usepackage{subfig}
-\usetikzlibrary{calc}
+\usetikzlibrary{calc,positioning,arrows.meta}
 \usepackage{float}
 \usepackage{afterpage}
 \usepackage{lipsum}
@@ -116,7 +116,7 @@
 \captionsetup[table]{name={Bảng},labelsep=period}
 
 \renewcommand\chaptername{Chương}
-\renewcommand\appendixname{PHỤ LỤC}
+% \renewcommand\appendixname{PHỤ LỤC}
 \renewcommand\contentsname{MỤC LỤC}
 \renewcommand\listtablename{DANH MỤC CÁC BẢNG}
 \renewcommand\listfigurename{DANH MỤC CÁC HÌNH ẢNH VÀ BIỂU ĐỒ}
@@ -190,7 +190,6 @@
 \input{chapters/chapter6.tex}
 % Nếu muốn thêm nội dung chương thì các bạn tạo ra các file .tex tiếp theo trong thư mục chapters và input tại đây
 
-
 % Nếu không muốn hiện danh mục công trình khoa học thì comment lại 3 lệnh dưới đây
 % \newpage
 % \addcontentsline{toc}{chapter}{DANH MỤC CÔNG TRÌNH KHOA HỌC}
@@ -205,8 +204,8 @@
 \endgroup
 \addcontentsline{toc}{chapter}{Tài liệu tham khảo}
 
-\appendix
-\input{appendix/appendix_a.tex}
-\input{appendix/appendix_b.tex}
+% \appendix
+% \input{appendix/appendix_a.tex}
+% \input{appendix/appendix_b.tex}
 
 \end{document}

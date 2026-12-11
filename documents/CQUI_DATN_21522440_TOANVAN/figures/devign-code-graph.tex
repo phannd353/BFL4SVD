@@ -1,0 +1,32 @@
+\begin{tikzpicture}[
+	font=\small,
+	relation/.style={font=\bfseries, anchor=east, text width=18mm, align=right},
+	nodebox/.style={draw, rounded corners, fill=gray!8, minimum width=32mm, minimum height=8mm, align=center},
+	ast/.style={-{Stealth[length=2mm]}, thick, blue!70!black},
+	cfg/.style={-{Stealth[length=2mm]}, thick, dashed, orange!85!black},
+	dfg/.style={-{Stealth[length=2mm]}, thick, green!55!black},
+	ncs/.style={-{Stealth[length=2mm]}, thick, densely dotted, violet!75!black}
+]
+	\node[relation, text=blue!70!black] at (0, 1.8) {AST};
+	\node[nodebox] (ast-a) at (2.2, 1.8) {Nút cú pháp cha};
+	\node[nodebox] (ast-b) at (7.5, 1.8) {Nút cú pháp con};
+	\draw[ast] (ast-a) -- (ast-b);
+
+	\node[relation, text=orange!85!black] at (0, 0.6) {CFG};
+	\node[nodebox] (cfg-a) at (2.2, 0.6) {Khối điều khiển A};
+	\node[nodebox] (cfg-b) at (7.5, 0.6) {Khối kế tiếp có thể xảy ra};
+	\draw[cfg] (cfg-a) -- (cfg-b);
+
+	\node[relation, text=green!55!black] at (0, -0.6) {DFG};
+	\node[nodebox] (dfg-a) at (2.2, -0.6) {Nơi định nghĩa biến};
+	\node[nodebox] (dfg-b) at (7.5, -0.6) {Nơi sử dụng biến};
+	\draw[dfg] (dfg-a) -- (dfg-b);
+
+	\node[relation, text=violet!75!black] at (0, -1.8) {NCS};
+	\node[nodebox] (ncs-a) at (2.2, -1.8) {Mã từ $i$};
+	\node[nodebox] (ncs-b) at (7.5, -1.8) {Mã từ $i+1$};
+	\draw[ncs] (ncs-a) -- (ncs-b);
+
+	\node[draw, rounded corners, fill=blue!5, text width=68mm, minimum height=8mm, align=center]
+		at (5.0, -2.8) {Các nút chương trình dùng chung với nhiều quan hệ cạnh có kiểu};
+\end{tikzpicture}

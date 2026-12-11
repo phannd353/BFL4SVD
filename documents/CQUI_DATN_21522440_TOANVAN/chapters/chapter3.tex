@@ -1,17 +1,102 @@
 \chapter{PHƯƠNG PHÁP ĐỀ XUẤT VÀ THIẾT KẾ HỆ THỐNG}
 
-\section{Tổng quan phương pháp đề xuất}
+\section{Tổng quan phương pháp}
 
-\section{Mô hình phát hiện lỗ hổng phần mềm}
+Đề tài kết hợp mô hình Devign để phát hiện lỗ hổng trong hàm mã nguồn, học liên kết để huấn
+luyện mô hình trên dữ liệu phân tán và chuỗi khối để ghi nhận một số thông tin phục vụ truy xuất
+nguồn gốc. BIG-Vul được chọn làm nguồn dữ liệu chính \cite{fan2020code-vul}. Mã nguồn mô hình,
+chuẩn bị dữ liệu và tích hợp Flower đã có trong \texttt{devign/}; kết quả xử lý toàn bộ BIG-Vul
+và thực nghiệm tương ứng chưa được xác minh.
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.9\textwidth]{figures/proposed-method-overview.png}
+	\caption{Sơ đồ tổng quan phương pháp đề xuất}
+	\label{fig:proposed-method-overview}
+\end{figure}
+
+Hình \ref{fig:proposed-method-overview} thể hiện các vai trò chính: máy khách giữ dữ liệu và huấn
+luyện cục bộ; máy chủ điều phối các vòng và tổng hợp mô hình; API quản lý tác vụ, người tham gia và
+siêu dữ liệu; hợp đồng lưu các trường truy xuất nguồn gốc được chọn. Flower chịu trách nhiệm trao
+đổi trọng số, còn API NestJS quản lý nghiệp vụ và giao tiếp với FLRegistry trên Ethereum
+\cite{beutel2020flower}. Giao diện web trình bày dữ liệu lấy từ API, không tham gia vào quá trình
+huấn luyện hoặc thay thế kiểm soát quyền ở phía máy chủ.
+
+\section{Phương pháp phát hiện lỗ hổng}
+
+Devign phân loại hàm mã nguồn bằng cách biểu diễn cấu trúc chương trình dưới dạng đồ thị, kết hợp
+đặc trưng mã nguồn và thông tin quan hệ giữa các nút để dự đoán nhãn có hoặc không có lỗ hổng
+\cite{zhou2019devign}. Quy trình chuẩn bị BIG-Vul chuyển các hàm có nhãn thành đầu vào đồ thị phù
+hợp với mô hình. Chi tiết định dạng đầu vào, tạo đồ thị, kiến trúc mô hình và cấu hình triển khai
+được trình bày ở Chương 4.
+
+Trong thiết lập học liên kết, dữ liệu huấn luyện được phân chia giữa các máy khách; dữ liệu thô
+được giữ tại nơi lưu trữ của từng máy khách. Kết quả mô hình được trao đổi dưới dạng trọng số,
+không phải mã nguồn hàm. Tập kiểm định và kiểm thử phía máy chủ được dùng để theo dõi và đánh giá
+mô hình toàn cục; các chỉ số chỉ được báo cáo khi có đầu ra thực nghiệm được xác minh.
 
 \section{Phương pháp học liên kết}
 
-\section{Thiết kế cơ chế truy xuất nguồn gốc bằng chuỗi khối}
+Flower ClientApp thực hiện huấn luyện cục bộ trên phân vùng của máy khách và gửi trọng số cập nhật
+đến Flower ServerApp. Máy chủ chọn các phản hồi hợp lệ, tổng hợp trọng số thành mô hình toàn cục và
+bắt đầu vòng tiếp theo nếu tác vụ còn tiếp tục. Chi tiết về chiến lược tổng hợp, dữ liệu trao đổi
+và đánh giá được mô tả trong Chương 4.
 
-\section{Thiết kế kiến trúc hệ thống}
+Việc truyền trọng số và gửi siêu dữ liệu là hai luồng riêng biệt. Flower điều phối trao đổi trọng
+số; máy khách gửi siêu dữ liệu cập nhật đến API để hệ thống quản lý và ghi nhận. Chỉ siêu dữ liệu
+cần thiết được chuyển tiếp, không gửi mã nguồn hoặc tensor mô hình trong lời gọi API.
 
-\section{Thiết kế quy trình hoạt động}
+Chiến lược hiện có sử dụng điểm kiểm định do máy khách báo cáo để sàng lọc phản hồi trước khi tổng
+hợp. Vì điểm này không được xác minh độc lập, việc sàng lọc không bảo đảm rằng cập nhật được chọn
+là trung thực hoặc không độc hại. Kết quả ghi trên chuỗi khối cũng không tự chứng minh chất lượng
+của mô hình hay của từng cập nhật.
 
-\section{Thiết kế dữ liệu và hợp đồng thông minh}
+\section{Truy xuất nguồn gốc và định danh}
+
+% API quản lý trạng thái tác vụ và vòng, tiếp nhận siêu dữ liệu cập nhật, lưu dữ liệu chi tiết ngoài
+% chuỗi và gửi các trường được chọn lên FLRegistry. Chuỗi khối cung cấp lịch sử khó bị sửa đổi và
+% giá trị băm để đối chiếu dữ liệu; nó không lưu mã nguồn, trọng số mô hình hay toàn bộ chỉ số đánh
+% giá, cũng không xác minh tính đúng đắn của dữ liệu đầu vào. Cơ sở dữ liệu và giao dịch chuỗi khối
+% được cập nhật độc lập nên trạng thái đã gửi cần được phân biệt với trạng thái đã xác nhận.
+%
+% Nguyên mẫu hiện tại liên kết bên tham gia với tài khoản và ghi địa chỉ ví trong thông tin cập
+% nhật. Địa chỉ ví xác định khóa/tài khoản chứ không chứng minh danh tính duy nhất của một người;
+% do đó, cách làm này không ngăn một người tạo nhiều tài khoản hoặc dùng nhiều ví. Một hướng mở
+% rộng là xác minh quyền tham gia qua tổ chức cấp phát đáng tin cậy, sau đó dùng mã giả danh riêng
+% cho từng tác vụ và không ghi thông tin định danh cá nhân lên chuỗi. Đây là thiết kế mở rộng, chưa
+% được hiện thực; cơ chế và giới hạn được phân tích tại Chương 4.
+
+Để giảm việc một người tạo nhiều tài khoản, có thể yêu cầu tổ chức cấp phát được
+quản trị viên chấp thuận xác minh điều kiện tham gia và cấp thông tin xác thực có
+thể kiểm chứng (VC) gắn với khóa công khai của bên tham gia. Khi đăng ký vào tác
+vụ, bên tham gia chứng minh quyền sở hữu khóa; API kiểm tra chữ ký của tổ chức
+cấp phát, phạm vi tác vụ, thời hạn và trạng thái thu hồi trước khi cấp quyền.
+API có thể tạo mã giả danh HMAC riêng cho từng tác vụ và dùng mã đó khi ghi
+thông tin lên hợp đồng. Ánh xạ danh tính thực và thông tin xác thực được giữ ngoài
+chuỗi; không ghi PII hoặc VC lên FLRegistry. Cách làm này đòi hỏi thay đổi lược
+đồ thành viên và giao diện hợp đồng, chưa được hiện thực. Hiệu quả hạn chế Sybil
+phụ thuộc vào chính sách của tổ chức cấp phát, và không ngăn việc cho mượn thông
+tin xác thực, thông đồng hoặc gửi cập nhật độc hại.
+
+\section{Quy trình tổng quát}
+
+\begin{enumerate}
+	\item Quản trị viên tạo tác vụ với mô hình ban đầu, cấu hình huấn luyện và lịch thực hiện.
+	\item API công bố tác vụ theo lịch và điều phối việc khởi chạy Flower khi tác vụ đến hạn.
+	\item Các máy khách có quyền tham gia huấn luyện cục bộ trên dữ liệu của mình, rồi gửi trọng số qua
+	      Flower và siêu dữ liệu cập nhật đến API.
+	\item Flower ServerApp tổng hợp các phản hồi được chọn, đánh giá mô hình toàn cục và báo kết quả vòng cho
+	      API.
+	\item API lưu trạng thái vận hành và đồng bộ các trường truy xuất nguồn gốc phù hợp với FLRegistry; giao
+	      diện hiển thị dữ liệu từ API.
+\end{enumerate}
+
+Quy trình này mô tả vai trò và luồng xử lý ở mức khái quát. Cách triển khai các thành phần, cấu
+hình thực tế, dữ liệu được ghi nhận và giới hạn của nguyên mẫu được trình bày trong Chương 4.
 
 \section{Kết luận chương}
+
+Chương này xác định phương pháp tổng thể gồm Devign, học liên kết bằng Flower, API quản lý nghiệp
+vụ và FLRegistry ghi nhận thông tin truy xuất nguồn gốc. Chương 4 trình bày chi tiết hiện thực cùng
+các giới hạn đã xác định; kết quả xử lý BIG-Vul và thực nghiệm chỉ được kết luận khi có dữ liệu
+chạy được kiểm chứng.

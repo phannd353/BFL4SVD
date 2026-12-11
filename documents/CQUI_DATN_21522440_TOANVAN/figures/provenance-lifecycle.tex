@@ -1,0 +1,18 @@
+\begin{tikzpicture}[
+	font=\small,
+	box/.style={draw, rounded corners, text width=36mm, minimum height=16mm, align=center},
+	api/.style={box, fill=blue!6},
+	offchain/.style={box, fill=gray!12},
+	onchain/.style={box, fill=green!9},
+	flow/.style={-{Stealth[length=2mm]}, thick},
+	return/.style={-{Stealth[length=2mm]}, thick, dashed}
+]
+	\node[box, fill=orange!8] (client) at (0,0) {Hàm gọi lại từ máy khách\\siêu dữ liệu và giá trị băm};
+	\node[api] (api) at (4.6,0) {API NestJS\\xác thực, kiểm tra, lưu dữ liệu};
+	\node[offchain] (db) at (9.8,1.3) {Lưu trữ ngoài chuỗi\\chỉ số đầy đủ, tham chiếu tệp,\\trạng thái giao dịch};
+	\node[onchain] (contract) at (9.8,-1.3) {FLRegistry\\tác vụ/vòng, mã giả danh\\theo tác vụ, siêu dữ liệu\\được chọn\\(không có PII, mã nguồn, trọng số)};
+
+	\draw[flow] (client) -- (api);
+	\draw[flow] (api.north east) -- (db.west);
+	\draw[flow] (api.south east) -- (contract.west);
+\end{tikzpicture}

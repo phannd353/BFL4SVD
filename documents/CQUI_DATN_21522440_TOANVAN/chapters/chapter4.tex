@@ -1,1 +1,169 @@
 \chapter{XÂY DỰNG VÀ TRIỂN KHAI HỆ THỐNG}
+
+\section{Môi trường triển khai}
+
+Ứng dụng Devign được xây dựng bằng Python, PyTorch và PyTorch Geometric. Flower cung cấp
+ClientApp và ServerApp để huấn luyện liên kết. Joern được dùng để tạo Code Property Graph từ mã
+nguồn, còn Gensim tạo véc-tơ từ cho đặc trưng nút. API NestJS quản lý tác vụ và dữ liệu vận hành;
+PostgreSQL lưu dữ liệu ngoài chuỗi, còn ethers kết nối API với hợp đồng FLRegistry trên EVM.
+
+\section{Chuẩn bị BIG-Vul và tạo đồ thị}
+
+Lệnh \texttt{prepare\_bigvul.py} đọc dữ liệu CSV, JSON hoặc JSONL với trường mã nguồn \texttt{func}
+và nhãn nhị phân \texttt{vul} hoặc \texttt{target}. Bộ nạp chuẩn hóa nhãn thành \texttt{target}
+thuộc $\{0,1\}$, gắn chỉ số nội bộ cho từng bản ghi và kiểm tra mã nguồn cùng nhãn. Sau đó, dữ liệu
+được phân chia cho máy chủ và các máy khách theo chế độ IID hoặc non-IID.
+
+Joern tạo đồ thị chương trình theo từng lô. Các nút được biểu diễn bằng kiểu nút cùng véc-tơ
+Word2Vec lấy từ mã nguồn trong phân vùng huấn luyện; cấu hình mặc định chọn cạnh AST. Đồ thị được
+lưu dưới dạng tệp tensor \texttt{.pt} gồm đặc trưng nút \texttt{x}, cạnh \texttt{edge\_index} và
+nhãn \texttt{y}. Tệp siêu dữ liệu ghi số lượng bản ghi, đồ thị bị bỏ qua và kích thước các phân
+vùng.
+
+Trong bước chuẩn hóa hiện tại, các trường được đưa vào bản ghi nội bộ là chỉ số, \texttt{func} và
+\texttt{target}; \texttt{project} và \texttt{commit\_id} không được giữ trong các tệp đồ thị
+tensor. Vì vậy, các tệp huấn luyện không mang theo hai trường định danh nguồn này.
+% Mã xử lý BIG-Vul đã được xây dựng, nhưng số lượng đồ thị và phân vùng của lần chạy dữ liệu mục tiêu cần được lấy từ
+% tệp siêu dữ liệu sau khi chạy lệnh chuẩn bị.
+
+\section{Mô hình Devign và huấn luyện liên kết}
+
+Mô hình \texttt{Net} hiện thực bộ phân loại Devign bằng Gated Graph Convolution, sau đó dùng các
+lớp tích chập một chiều, ReLU, gộp cực đại và tầng kết hợp để dự đoán nhãn hàm. Biểu diễn nút kết
+hợp véc-tơ Word2Vec với kiểu nút. Trong cấu hình mặc định, đồ thị có số nút cố định và véc-tơ đặc
+trưng có kích thước xác định; các tham số được đọc từ cấu hình Flower.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{adjustbox}{max width=\textwidth}
+		\input{figures/devign-model-architecture.tex}
+	\end{adjustbox}
+	\caption{Kiến trúc Devign được hiện thực trong mã nguồn}
+	\label{fig:devign-model-architecture}
+\end{figure}
+
+Flower ClientApp nạp các tệp đồ thị cục bộ, nhận trọng số toàn cục, huấn luyện mô hình trên phân
+vùng của máy khách rồi trả trọng số và các chỉ số kiểm định. Khi chạy theo tác vụ API, máy khách
+còn gửi siêu dữ liệu bản cập nhật; mã nguồn hàm và tensor trọng số không nằm trong payload gửi API.
+Flower ServerApp đánh giá mô hình toàn cục trên tập kiểm định máy chủ, chọn mốc và ngưỡng dự đoán,
+rồi đánh giá mốc đã chọn trên tập kiểm thử máy chủ.
+
+API hiện hoàn tất tác vụ bằng băm của mô hình tổng hợp ở vòng cuối, trong khi tệp mô hình đầu ra
+được lưu từ mốc có điểm kiểm định tốt nhất. Nếu mốc tốt nhất không phải vòng cuối, hai giá trị có
+thể chỉ đến các trạng thái mô hình khác nhau; kết quả thực nghiệm cần đối chiếu chúng trước khi kết
+luận về mô hình cuối.
+
+Chiến lược QualityFedAvg sàng lọc phản hồi theo \texttt{validation\_score} do máy khách báo cáo,
+sau đó dùng FedAvg có trọng số theo số mẫu để tổng hợp. Nếu số phản hồi vượt ngưỡng không đủ số tối
+thiểu, chiến lược có thể chọn các phản hồi hợp lệ có điểm cao nhất để đạt mức tối thiểu. Điểm do
+máy khách tự báo cáo không phải xác minh độc lập về chất lượng cập nhật. Việc dùng cạnh AST làm mặc
+định cũng có nghĩa đầu vào hiện tại chưa biểu diễn đầy đủ mọi loại quan hệ của CPG.
+
+Điểm kiểm định được chọn từ macro-F1 hoặc MCC theo cấu hình. Trước khi gửi lên chuỗi, macro-F1
+được nhân 100; MCC trong khoảng $[-1,1]$ được ánh xạ sang khoảng $[0,100]$. Độ chính xác cũng
+được nhân 100, còn tốc độ học được nhân 1.000.000. Đây là quy ước mã hóa giá trị, không phải
+thay đổi đơn vị của các chỉ số gốc.
+
+\section{API và quản lý vòng huấn luyện}
+
+Tiến trình nền NestJS kiểm tra lịch định kỳ, công bố tác vụ đến hạn, chuyển tác vụ sang trạng thái
+đang chạy, đồng bộ trạng thái cần thiết với hợp đồng rồi khởi chạy Flower. API xác thực riêng hàm
+gọi lại của máy khách và Flower ServerApp; với máy khách, API kiểm tra người dùng, tác vụ và trạng
+thái tham gia.
+
+Khi nhận bản cập nhật, API kiểm tra tác vụ đang chạy, số vòng kế tiếp, trạng thái vòng trước và giá
+trị băm mô hình trước đó. Cơ sở dữ liệu giới hạn một bản cập nhật cho mỗi địa chỉ máy khách trong
+một vòng, cho phép xử lý lại cùng dữ liệu và từ chối dữ liệu xung đột. API lưu siêu dữ liệu và chỉ
+số đánh giá ngoài chuỗi, đồng thời chuyển các trường được hợp đồng hỗ trợ sang FLRegistry.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{adjustbox}{max width=\textwidth}
+		\input{figures/flower-data-channels.tex}
+	\end{adjustbox}
+	\caption{Hai kênh riêng biệt: trao đổi trọng số qua Flower và gửi siêu dữ liệu đến API}
+	\label{fig:flower-data-channels}
+\end{figure}
+
+\section{FLRegistry và giới hạn truy xuất nguồn gốc}
+
+FLRegistry ghi trạng thái tác vụ/vòng, các giá trị băm mô hình và siêu dữ liệu cập nhật được chọn.
+Với cập nhật máy khách, hợp đồng lưu mã tác vụ và vòng, địa chỉ máy khách, giá trị băm trước/sau,
+điểm số, độ chính xác, số lượt huấn luyện, tốc độ học, kích thước lô và dấu thời gian. API ánh xạ
+mã tác vụ trong cơ sở dữ liệu sang mã số trên hợp đồng, ký giao dịch bằng tài khoản dịch vụ và ghi
+địa chỉ ví đã liên kết với máy khách. Địa chỉ ví không xác minh danh tính duy nhất của một người
+tham gia.
+
+Các chỉ số chi tiết dạng JSON, tệp mô hình, thông tin vận hành và trạng thái đồng bộ giao dịch được
+lưu ngoài chuỗi. Bản cập nhật được ghi nhận khi API tiếp nhận, trước khi QualityFedAvg quyết định
+có dùng phản hồi để tổng hợp; hợp đồng không lưu kết quả lựa chọn đó. Do PostgreSQL và chuỗi khối
+không cùng một giao dịch nguyên tử, trạng thái cơ sở dữ liệu phải phân biệt giao dịch đã gửi, đã
+xác nhận hoặc bị lỗi.
+
+\begin{table}[htbp]
+	\centering
+	\caption{Phân chia dữ liệu truy xuất nguồn gốc giữa FLRegistry và API}
+	\label{tab:provenance-storage}
+	\small
+	\begin{tabularx}{\textwidth}{|l|X|X|}
+		\hline
+		\textbf{Đối tượng} & \textbf{Ghi trên FLRegistry}                                                          & \textbf{Lưu trong API/cơ sở dữ liệu} \\
+		\hline
+		Tác vụ huấn luyện  & Trạng thái, số vòng, mã tác vụ ánh xạ, băm mô hình ban đầu/cuối
+		                   & Cấu hình, lịch chạy, thành viên, nhật ký và trạng thái đồng bộ                                                               \\
+		\hline
+		Vòng huấn luyện    & Trạng thái, số thứ tự, băm mô hình trước/sau tổng hợp, số cập nhật và thời điểm
+		                   & Chỉ số đánh giá chi tiết, đường dẫn/kích thước tệp mô hình và trạng thái giao dịch                                           \\
+		\hline
+		Bản cập nhật       & Địa chỉ máy khách, băm mô hình trước/sau, điểm số, độ chính xác và tham số huấn luyện
+		                   & Chỉ số JSON, thời điểm tiếp nhận, mã giao dịch, lượng gas và trạng thái đồng bộ                                              \\
+		\hline
+	\end{tabularx}
+\end{table}
+
+Giá trị băm mô hình được tính bằng SHA-256 trên các tensor trong \texttt{state\_dict} theo thứ tự
+tên khóa; phép băm bao gồm kiểu dữ liệu, hình dạng và byte tensor. Nhờ đó, giá trị băm không phụ
+thuộc vào thứ tự phần tử trong từ điển hoặc thiết bị lưu tensor. Băm hỗ trợ kiểm tra tính toàn vẹn
+khi có tệp để đối chiếu, nhưng không thể khôi phục tệp mô hình.
+
+\begin{figure}[htbp]
+	\centering
+	\begin{adjustbox}{max width=\textwidth}
+		\input{figures/provenance-lifecycle.tex}
+	\end{adjustbox}
+	\caption{Vòng đời bản ghi giữa hàm gọi lại, API, cơ sở dữ liệu và FLRegistry}
+	\label{fig:provenance-lifecycle}
+\end{figure}
+
+% \section{Trạng thái và giới hạn triển khai}
+%
+% Mã nguồn trong \texttt{devign/} hiện có mô hình Devign, lệnh chuẩn bị BIG-Vul và các ứng dụng
+% Flower tích hợp API. Tuy nhiên, thư mục làm việc chưa có đầu ra phân vùng tại
+% \texttt{data/federated}; vì vậy chương này không công bố số lượng mẫu đã xử lý hoặc kết quả huấn
+% luyện trên BIG-Vul. Bộ nạp hiện cũng không giữ \texttt{project} và \texttt{commit\_id} trong đồ
+% thị tensor; nếu cần truy xuất các định danh này sau tiền xử lý, chúng phải được lưu riêng.
+%
+% Mô hình định danh bên tham gia hiện dựa trên tài khoản và địa chỉ ví đã liên kết, chưa bảo đảm mỗi
+% người chỉ có một danh tính. Địa chỉ ví xác định khóa/tài khoản, không chứng minh một người chỉ có
+% một tài khoản hoặc ví.
+%
+% \subsection{Hướng mở rộng định danh bên tham gia}
+%
+% Để giảm việc một người tạo nhiều tài khoản, có thể yêu cầu tổ chức cấp phát được quản trị viên
+% chấp thuận xác minh điều kiện tham gia và cấp thông tin xác thực có thể kiểm chứng (VC) gắn với
+% khóa công khai của bên tham gia. Khi đăng ký vào tác vụ, bên tham gia chứng minh quyền sở hữu
+% khóa; API kiểm tra chữ ký của tổ chức cấp phát, phạm vi tác vụ, thời hạn và trạng thái thu hồi
+% trước khi cấp quyền.
+%
+% API có thể tạo mã giả danh HMAC riêng cho từng tác vụ và dùng mã đó khi ghi thông tin lên hợp
+% đồng. Ánh xạ danh tính thực và thông tin xác thực được giữ ngoài chuỗi; không ghi PII hoặc VC lên
+% FLRegistry. Cách làm này đòi hỏi thay đổi lược đồ thành viên và giao diện hợp đồng, chưa được
+% hiện thực. Hiệu quả hạn chế Sybil phụ thuộc vào chính sách của tổ chức cấp phát, và không ngăn
+% việc cho mượn thông tin xác thực, thông đồng hoặc gửi cập nhật độc hại.
+
+\section{Kết luận chương}
+
+Mã nguồn đã tích hợp Devign với Flower và cung cấp quy trình tạo đồ thị, phân vùng dữ liệu, gửi
+siêu dữ liệu đến API và ghi nhận các trường được chọn trên FLRegistry. Việc chạy quy trình trên
+BIG-Vul, xác minh đầu ra phân vùng và thực hiện các thí nghiệm để báo cáo kết quả vẫn cần được hoàn
+tất.
